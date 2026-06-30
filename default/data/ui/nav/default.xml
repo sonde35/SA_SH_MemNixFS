@@ -1,0 +1,18 @@
+<nav color="#20C20E" search_view="search">
+
+  <collection label="forensic timeline">
+      <view source="all" match="timeline_findevil" />
+    <view source="all" match="timeline_all" />
+    <view source="all" match="timeline_process" />
+    <view source="all" match="timeline_network" />
+
+  </collection>
+
+  <collection label="todo">
+    <view source="all" match="proc_yara" />
+    <view source="all" match="timeline_kernel" />
+    <view source="all" match="timeline_shell" />
+  </collection>
+
+
+</nav>

@@ -1,0 +1,284 @@
+<dashboard version="1.1" theme="dark">
+  <label>MemNixFS - Network Forensic Investigation (network.csv)</label>
+
+    <init>
+    <unset token="help"></unset>
+  </init>
+  <fieldset submitButton="true" autoRun="true">
+    <html>
+    <style>
+      .info {
+          color: #979dac;
+          background-color: #001f54;
+      }
+    </style>
+    <p class="info">Ci-dessous une liste de filtres qui seront appliqués sur l'ensemble du dashboard.<br/>Ces filtres sont cruciaux lors des analyses car ils permettent d'effectuer des recherches plus rapides, et de ce concentrer uniquement sur les données d'intérêt.<br/>
+    <b>A minima, le champ index doit TOUJOURS être configuré</b>
+    </p>
+    </html>
+    
+    
+    <input type="time" token="selected_time">
+      <label>Créneau horaire</label>
+      <default>
+        <earliest>0</earliest>
+        <latest></latest>
+      </default>
+    </input>
+    <input type="multiselect" token="selected_index" searchWhenChanged="true">
+      <label>Index</label>
+      <valuePrefix>index="</valuePrefix>
+      <valueSuffix>"</valueSuffix>
+      <delimiter> OR </delimiter>
+      <fieldForLabel>index</fieldForLabel>
+      <fieldForValue>index</fieldForValue>
+      <search>
+        <query>| eventcount summarize=false index=* | dedup index | fields index | search NOT index IN (cim_modactions, history, summary)</query>
+        <earliest>0</earliest>
+        <latest></latest>
+      </search>
+      <choice value="*">all</choice>
+      <default>*</default>
+    </input>
+    <input type="text" token="selected_search">
+      <label>Recherche</label>
+      <default></default>
+    </input>
+  </fieldset>
+
+
+  <!-- ===================== FILTERS ===================== -->
+  <row>
+    <panel>
+      <title>Filtres d’investigation</title>
+
+
+
+      <input type="dropdown" token="pid" searchWhenChanged="true">
+        <label>PID</label>
+        <fieldForLabel>pid</fieldForLabel>
+        <fieldForValue>pid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | stats count by pid
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+      
+      
+            <input type="dropdown" token="uid" searchWhenChanged="true">
+        <label>UID</label>
+        <fieldForLabel>uid</fieldForLabel>
+        <fieldForValue>uid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" source="network.csv"
+            | stats count by uid
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+      
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 1 RAW NETWORK TIMELINE ===================== -->
+  <row>
+    <panel>
+      <title>Network snapshot timeline (raw forensic view)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            uid="$uid$" pid="$pid$"
+            | sort time
+            | table time pid uid action actor object confidence summary
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 2 PROTOCOL ANALYSIS ===================== -->
+  <row>
+    <panel>
+      <title>Protocol distribution (TCP vs UDP)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | rex field=summary "^(?&lt;proto&gt;tcp|udp)"
+            | stats count by proto
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Network activity over time (snapshots)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | timechart span=5m count by action
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">area</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 3 SOCKET ANALYSIS ===================== -->
+  <row>
+    <panel>
+      <title>Top sockets observed (sock handle activity)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | stats count by object
+            | sort - count
+            | head 15
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>TCP/UDP endpoints activity (summary parsing)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | rex field=summary "(tcp|udp)\s+(?&lt;endpoint&gt;[^ ]+)"
+            | stats count by endpoint
+            | sort - count
+            | head 15
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 4 PRIVILEGE NETWORK VIEW ===================== -->
+  <row>
+    <panel>
+      <title>UID network activity (privilege view)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | stats count by uid actor
+            | sort - count
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">heatmap</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Root network activity (uid=0)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            uid=0
+            | sort time
+            | table time pid actor object summary confidence
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 5 CONNECTION STATES ===================== -->
+  <row>
+    <panel>
+      <title>Connection states (ESTABLISHED / CLOSE / UNKNOWN)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | rex field=summary "state=(?&lt;state&gt;[A-Z_]+)"
+            | stats count by state
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Suspicious / low confidence network events</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            confidence!="high"
+            | sort time
+            | table time pid uid actor object summary confidence
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+
+  <!-- ===================== ROW 6 FORENSIC SUMMARY ===================== -->
+  <row>
+    <panel>
+      <title>Top network actors (who generates traffic)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | stats count by actor
+            | sort - count
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Confidence distribution (data reliability)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="network.csv"
+            | stats count by confidence
+          </query>
+                    <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+  </row>
+
+</dashboard>

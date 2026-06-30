@@ -1,0 +1,50 @@
+<dashboard version="1.1" theme="dark">
+  <label>MemNixFS Forensic Kernel</label>
+
+    <init>
+    <unset token="help"></unset>
+  </init>
+  <fieldset submitButton="true" autoRun="true">
+    <html>
+    <style>
+      .info {
+          color: #979dac;
+          background-color: #001f54;
+      }
+    </style>
+    <p class="info">Ci-dessous une liste de filtres qui seront appliqués sur l'ensemble du dashboard.<br/>Ces filtres sont cruciaux lors des analyses car ils permettent d'effectuer des recherches plus rapides, et de ce concentrer uniquement sur les données d'intérêt.<br/>
+    <b>A minima, le champ index doit TOUJOURS être configuré</b>
+    </p>
+    </html>
+    
+    
+    <input type="time" token="selected_time">
+      <label>Créneau horaire</label>
+      <default>
+        <earliest>0</earliest>
+        <latest></latest>
+      </default>
+    </input>
+    <input type="multiselect" token="selected_index" searchWhenChanged="true">
+      <label>Index</label>
+      <valuePrefix>index="</valuePrefix>
+      <valueSuffix>"</valueSuffix>
+      <delimiter> OR </delimiter>
+      <fieldForLabel>index</fieldForLabel>
+      <fieldForValue>index</fieldForValue>
+      <search>
+        <query>| eventcount summarize=false index=*  | dedup index | fields index | search NOT index IN (cim_modactions, history, summary)</query>
+        <earliest>0</earliest>
+        <latest></latest>
+      </search>
+      <choice value="*">all</choice>
+      <default>*</default>
+    </input>
+    <input type="text" token="selected_search">
+      <label>Recherche</label>
+      <default></default>
+    </input>
+  </fieldset>
+
+
+</dashboard>

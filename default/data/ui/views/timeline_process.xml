@@ -1,0 +1,243 @@
+<form version="1.1" theme="dark">
+  <label>MemNixFS - Process Forensic Investigation (process.csv)</label>
+  <init>
+    <unset token="help"></unset>
+  </init>
+  <!-- ===================== ROW 5 FORENSIC RISK ===================== -->
+  <!-- ===================== ROW 6 SUMMARY VIEW ===================== -->
+  <!-- ===================== FILTER ROW ===================== -->
+  <!-- ===================== ROW 1 TIMELINE ===================== -->
+  <!-- ===================== ROW 2 PROCESS ACTIVITY ===================== -->
+  <!-- ===================== ROW 3 PRIVILEGE ANALYSIS ===================== -->
+  <!-- ===================== ROW 4 PROCESS ANALYSIS ===================== -->
+  <fieldset submitButton="true" autoRun="true">
+    <html>
+    <style>
+      .info {
+          color: #979dac;
+          background-color: #001f54;
+      }
+    </style>
+    <p class="info">Ci-dessous une liste de filtres qui seront appliqués sur l'ensemble du dashboard.<br/>Ces filtres sont cruciaux lors des analyses car ils permettent d'effectuer des recherches plus rapides, et de ce concentrer uniquement sur les données d'intérêt.<br/>
+    <b>A minima, le champ index doit TOUJOURS être configuré</b>
+    </p>
+    </html>
+    <input type="time" token="selected_time">
+      <label>Créneau horaire</label>
+      <default>
+        <earliest>0</earliest>
+        <latest></latest>
+      </default>
+    </input>
+    <input type="multiselect" token="selected_index" searchWhenChanged="true">
+      <label>Index</label>
+      <valuePrefix>index="</valuePrefix>
+      <valueSuffix>"</valueSuffix>
+      <delimiter> OR </delimiter>
+      <fieldForLabel>index</fieldForLabel>
+      <fieldForValue>index</fieldForValue>
+      <search>
+        <query>| eventcount summarize=false index=* | dedup index | fields index | search NOT index IN (cim_modactions, history, summary)</query>
+        <earliest>0</earliest>
+        <latest></latest>
+      </search>
+      <choice value="*">all</choice>
+      <default>*</default>
+    </input>
+    <input type="text" token="selected_search" searchWhenChanged="true">
+      <label>Recherche</label>
+      <default></default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <title>Confidence distribution</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Process activity summary (investigation overview)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by actor
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Low confidence / suspicious events</title>
+      <table>
+        <search>
+          <query>($selected_index$)  source="process.csv" $selected_search$
+            confidence!=high
+            | sort time
+            | table time pid uid actor object confidence summary</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="refresh.display">progressbar</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Filtres d’investigation</title>
+      <input type="dropdown" token="pid" searchWhenChanged="true">
+        <label>PID</label>
+        <fieldForLabel>pid</fieldForLabel>
+        <fieldForValue>pid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by pid
+            | sort pid
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+      <input type="dropdown" token="uid" searchWhenChanged="true">
+        <label>UID</label>
+        <fieldForLabel>uid</fieldForLabel>
+        <fieldForValue>uid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$"   source="process.csv" $selected_search$
+            | stats count by uid
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Process timeline (forensic trace)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            pid="$pid$" uid="$uid$" $selected_search$
+            | sort time
+            | table time pid uid action actor object confidence summary
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Process creation burst (system activity spikes)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | timechart span=1m count by actor
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">area</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Top process actors</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by actor
+            | sort - count
+            | head 15
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>UID activity distribution (privilege view)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by uid actor
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">heatmap</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Root / privileged process activity</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            uid=0
+            | sort time
+            | table time pid actor object summary confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>PID activity ranking (hot processes)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by pid
+            | sort - count
+            | head 20
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Process actions breakdown</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="process.csv" $selected_search$
+            | stats count by action
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+  </row>
+</form>

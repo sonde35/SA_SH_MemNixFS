@@ -1,0 +1,278 @@
+<form version="1.1" theme="dark">
+  <label>MemNixFS - EVIL Findings Forensic Dashboard (findevil.csv)</label>
+  <init>
+    <unset token="help"></unset>
+  </init>
+  <!-- ===================== FILTERS ===================== -->
+  <!-- ===================== ROW 1 RAW FINDINGS ===================== -->
+  <!-- ===================== ROW 2 SEVERITY ANALYSIS ===================== -->
+  <!-- ===================== ROW 3 KERNEL / ROOTKIT VIEW ===================== -->
+  <!-- ===================== ROW 4 MEMORY COMPROMISE ===================== -->
+  <!-- ===================== ROW 5 PID CENTRIC ANALYSIS ===================== -->
+  <!-- ===================== ROW 6 SECURITY TRIAGE ===================== -->
+  <fieldset submitButton="true" autoRun="true">
+    <html>
+    <style>
+      .info {
+          color: #979dac;
+          background-color: #001f54;
+      }
+    </style>
+    <p class="info">Ci-dessous une liste de filtres qui seront appliqués sur l'ensemble du dashboard.<br/>Ces filtres sont cruciaux lors des analyses car ils permettent d'effectuer des recherches plus rapides, et de ce concentrer uniquement sur les données d'intérêt.<br/>
+    <b>A minima, le champ index doit TOUJOURS être configuré</b>
+    </p>
+    </html>
+    <input type="time" token="selected_time">
+      <label>Créneau horaire</label>
+      <default>
+        <earliest>0</earliest>
+        <latest></latest>
+      </default>
+    </input>
+    <input type="multiselect" token="selected_index" searchWhenChanged="true">
+      <label>Index</label>
+      <valuePrefix>index="</valuePrefix>
+      <valueSuffix>"</valueSuffix>
+      <delimiter> OR </delimiter>
+      <fieldForLabel>index</fieldForLabel>
+      <fieldForValue>index</fieldForValue>
+      <search>
+        <query>| eventcount summarize=false index=*  | dedup index | fields index | search NOT index IN (cim_modactions, history, summary)</query>
+        <earliest>0</earliest>
+        <latest></latest>
+      </search>
+      <choice value="*">all</choice>
+      <default>*</default>
+    </input>
+    <input type="text" token="selected_search">
+      <label>Recherche</label>
+      <default></default>
+    </input>
+  </fieldset>
+  
+    <row>
+    <panel>
+      <title>Top suspicious PIDs (concentration of evil findings)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            | stats count by pid
+            | sort - count
+            | head 15
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>UID exposure map (privilege involvement)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            | stats count by uid object
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">heatmap</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Stats severity (incident triage queue)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            | stats count by confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+    <panel>
+      <title>Attack category breakdown</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            | stats count by object
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>High severity only (incident triage queue)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            confidence="high"
+            | sort time
+            | table time pid uid actor object summary
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  
+  
+  <row>
+    <panel>
+      <title>Investigation filters</title>
+      <input type="dropdown" token="pid" searchWhenChanged="true">
+        <label>PID</label>
+        <fieldForLabel>pid</fieldForLabel>
+        <fieldForValue>pid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            | stats count by pid
+            | sort pid
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+      <input type="dropdown" token="uid" searchWhenChanged="true">
+        <label>UID</label>
+        <fieldForLabel>uid</fieldForLabel>
+        <fieldForValue>uid</fieldForValue>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$"  source="findevil.csv"
+            | stats count by uid
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </input>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Raw EVIL findings timeline (incident trace)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  source="findevil.csv"
+            pid="$pid$" uid="$uid$"
+            | sort time
+            | table time pid uid actor object action confidence summary
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Severity distribution (high vs medium findings)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" uid="$uid$" source="findevil.csv"
+            | stats count by confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Finding types (attack surface classification)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" uid="$uid$" source="findevil.csv"
+            | stats count by object
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Hidden processes (PROC_HIDDEN detection)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" uid="$uid$" source="findevil.csv"
+            object="PROC_HIDDEN"
+            | table time pid uid actor summary confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+    <panel>
+      <title>Privilege escalation signals (PROC_NONROOT_CAPS)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$)  pid="$pid$" uid="$uid$" source="findevil.csv"
+            object="PROC_NONROOT_CAPS"
+            | table time pid uid actor summary confidence
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>RWX / memory injection indicators (PROC_PRIVATE_RWX)</title>
+      <chart>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" uid="$uid$" source="findevil.csv"
+            object="PROC_PRIVATE_RWX"
+            | stats count by actor
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>RWX affected processes (critical view)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$) pid="$pid$" uid="$uid$" source="findevil.csv"
+            object="PROC_PRIVATE_RWX"
+            | stats count by pid actor summary confidence
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+
+</form>
