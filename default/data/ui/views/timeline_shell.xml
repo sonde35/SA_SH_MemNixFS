@@ -1,5 +1,6 @@
 <dashboard version="1.1" theme="dark">
-  <label>MemNixFS Forensic Shell</label>
+
+  <label>MemNixFS - SHELL Forensic Investigation (shell.csv)</label>
 
     <init>
     <unset token="help"></unset>
@@ -45,6 +46,186 @@
       <default></default>
     </input>
   </fieldset>
+  
+
+
+  <row>
+    <panel>
+      <title>Shell activity over time</title>
+      <chart>
+        <search>
+          <query>($selected_index$) source="shell.csv" | timechart span=1h count by uid</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">line</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Top PIDs (most active sessions)</title>
+      <table>
+        <search>
+          <query>($selected_index$) source="shell.csv" | stats count by pid uid actor | sort - count</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Top executed commands</title>
+      <table>
+        <search>
+          <query>($selected_index$) source="shell.csv" | stats count by summary | sort - count | head 15</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+
+    <panel>
+      <title>Top users (UID activity)</title>
+      <chart>
+        <search>
+          <query>($selected_index$) source="shell.csv" | stats count by uid</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Suspicious command patterns (forensic flags)</title>
+      <table>
+        <search>
+          <query>
+            ($selected_index$) source="shell.csv"
+            | eval suspicious=case(
+                like(summary,"%rm%"),"DELETE",
+                like(summary,"%curl%"),"NETWORK",
+                like(summary,"%ssh%"),"REMOTE_ACCESS",
+                like(summary,"%scp%"),"DATA_TRANSFER",
+                like(summary,"%chmod%"),"PERMISSION_CHANGE",
+                like(summary,"%iptables%"),"FIREWALL_CHANGE",
+                like(summary,"%ip route%"),"NETWORK_ROUTE_CHANGE",
+                like(summary,"%nc %"),"REVERSE_SHELL",
+                true(),"NORMAL"
+              )
+            | search suspicious!="NORMAL"
+            | stats count by suspicious summary pid uid
+            | sort - count
+          </query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+    
+    <panel>
+  <title>Suspicious command patterns (MITRE ATTACK enriched)</title>
+  <table>
+    <search>
+      <query>
+index=* source="shell.csv"
+| eval technique=case(
+
+    like(summary,"%rm %") OR like(summary,"%rm -rf%"), "T1485 - Data Destruction",
+
+    like(summary,"%curl %") OR like(summary,"%wget %"), "T1105 - Ingress Tool Transfer",
+
+    like(summary,"%ssh %") OR like(summary,"%scp %"), "T1021 - Remote Services",
+
+    like(summary,"%nc %") OR like(summary,"%netcat%") OR like(summary,"%ncat%"), "T1059.004 - Command and Scripting: Unix Shell",
+
+    like(summary,"%chmod +s%") OR like(summary,"%setuid%"), "T1548.001 - Privilege Escalation: Setuid",
+
+    like(summary,"%sudo %"), "T1548 - Abuse Elevation Control",
+
+    like(summary,"%crontab%") OR like(summary,"%/etc/cron%"), "T1053.003 - Scheduled Task/Job: Cron",
+
+    like(summary,"%systemctl enable%") OR like(summary,"%systemctl start%"), "T1569.002 - System Services",
+
+    like(summary,"%iptables%") OR like(summary,"%ufw%"), "T1562.004 - Impair Defenses: Disable Firewall",
+
+    like(summary,"%ip route add%") OR like(summary,"%ip addr add%"), "T1572 - Protocol Tunneling / Network Manipulation",
+
+    like(summary,"%passwd%") OR like(summary,"%usermod%") OR like(summary,"%adduser%"), "T1098 - Account Manipulation",
+
+    like(summary,"%find / -perm%") OR like(summary,"%find / -name%"), "T1083 - File Discovery",
+
+    like(summary,"%cat /etc/shadow%") OR like(summary,"%shadow%"), "T1003 - Credential Dumping",
+
+    like(summary,"%history -c%") OR like(summary,"%unset HISTFILE%"), "T1070 - Indicator Removal",
+
+    like(summary,"%python% -c%") OR like(summary,"%python3 -c%"), "T1059.006 - Command Execution via Python",
+
+    like(summary,"%bash -i%") OR like(summary,"%/dev/tcp%"), "T1059.004 - Reverse Shell",
+
+    like(summary,"%mkfifo%") OR like(summary,"%/dev/tcp%"), "T1059.004 - Named Pipe Reverse Shell",
+
+    like(summary,"%apt install%") OR like(summary,"%yum install%"), "T1105 - Tool Installation",
+
+    like(summary,"%apt remove%") OR like(summary,"%rm -rf /var/log%"), "T1070.002 - Clear Logs",
+
+    like(summary,"%nc -e%") OR like(summary,"%netcat -e%"), "T1059.004 - Reverse Shell Execution",
+
+    like(summary,"%base64 -d%"), "T1140 - Deobfuscation",
+
+    like(summary,"%chmod 777%"), "T1222 - File Permission Change",
+
+    like(summary,"%kill -9%") OR like(summary,"%pkill%"), "T1562.001 - Disable Security Tools",
+
+    like(summary,"%mount%") OR like(summary,"%umount%"), "T1005 - Data from Local System",
+
+    like(summary,"%ssh-keygen%"), "T1552 - Unsecured Credentials",
+
+    true(), "NORMAL"
+)
+
+| search technique!="NORMAL"
+| stats count by technique summary pid uid
+| sort - count
+      </query>
+    </search>
+  </table>
+</panel>
+
+  </row>
+  
+  
+
+  <row>
+    <panel>
+      <title>Command execution timeline (PID pivot)</title>
+      <chart>
+        <search>
+          <query>($selected_index$) source="shell.csv" | timechart span=5m count by pid</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+        <option name="charting.chart">area</option>
+      </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>High confidence / high risk activity</title>
+      <table>
+        <search>
+          <query>($selected_index$) source="shell.csv" confidence="high" | stats count by pid uid summary actor | sort - count</query>
+          <earliest>$selected_time.earliest$</earliest>
+          <latest>$selected_time.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
 
 
 </dashboard>
